@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f3ec">
+  <title>Командний простір — Крихта</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="admin-page">
+  <div class="admin-shell">
+    <aside class="admin-sidebar">
+      <a class="brand" href="index.html">
+        <span class="brand-mark">к.</span><span>Крихта</span>
+      </a>
+      <div class="sidebar-label">КОМАНДНИЙ ПРОСТІР</div>
+      <nav class="side-nav" aria-label="Розділи панелі">
+        <button class="side-link active" data-tab="finance"><span>◷</span> Фінанси</button>
+        <button class="side-link" data-tab="transactions"><span>↔</span> Транзакції</button>
+        <button class="side-link" data-tab="restock"><span>▦</span> Поповнення <i class="nav-count">3</i></button>
+        <button class="side-link" data-tab="catalog"><span>◇</span> Каталог</button>
+      </nav>
+      <div class="sidebar-bottom">
+        <span class="demo-avatar">К</span>
+        <div><b>Команда Крихти</b><span>Командний простір</span></div>
+        <button class="sidebar-more" aria-label="Меню профілю">···</button>
+      </div>
+    </aside>
+
+    <main class="admin-main">
+      <header class="admin-topbar">
+        <div class="breadcrumb">
+          <span>Крихта</span><i>/</i><b id="breadcrumbCurrent">Фінанси</b>
+        </div>
+        <div class="admin-top-actions">
+          <span class="demo-status"><i></i> Бета · демо-дані</span>
+          <a class="store-link" href="index.html">Відкрити вітрину <span>↗</span></a>
+        </div>
+      </header>
+
+      <section class="admin-content tab-panel active" id="financePanel">
+        <div class="page-title-row">
+          <div>
+            <div class="eyebrow">Огляд бізнесу</div>
+            <h1>Фінанси</h1>
+            <p>Коротко про продажі та дохід команди.</p>
+          </div>
+          <button class="select-pill">Останні 7 днів⌄</button>
+        </div>
+
+        <div class="finance-cards">
+          <article class="finance-card">
+            <span>Виторг за тиждень</span>
+            <b id="financeRevenue">₴ 0</b>
+            <small>Оплачені замовлення за 7 днів</small>
+            <div class="finance-spark"><i style="height:35%"></i><i style="height:48%"></i><i style="height:43%"></i><i style="height:69%"></i><i style="height:58%"></i><i style="height:85%"></i><i style="height:100%"></i></div>
+          </article>
+          <article class="finance-card">
+            <span>Оплачених замовлень</span>
+            <b id="financeTransactions">0</b>
+            <small>За останні 7 днів</small>
+            <div class="finance-spark lavender-spark"><i style="height:48%"></i><i style="height:40%"></i><i style="height:65%"></i><i style="height:57%"></i><i style="height:77%"></i><i style="height:69%"></i><i style="height:100%"></i></div>
+          </article>
+          <article class="finance-card">
+            <span>Середній чек</span>
+            <b id="financeAverage">₴ 0</b>
+            <small>Середня сума оплати за 7 днів</small>
+            <div class="finance-spark green-spark"><i style="height:52%"></i><i style="height:45%"></i><i style="height:61%"></i><i style="height:72%"></i><i style="height:66%"></i><i style="height:84%"></i><i style="height:100%"></i></div>
+          </article>
+        </div>
+
+        <article class="admin-panel finance-chart-panel">
+          <div class="panel-heading">
+              <div><h2>Приклад динаміки виторгу</h2><p>Схематичний демо-графік</p></div>
+            <div class="chart-legend"><span><i class="legend-dot"></i> Цей тиждень</span></div>
+          </div>
+          <div class="finance-chart">
+            <div class="chart-y"><span>₴ 15 тис.</span><span>₴ 10 тис.</span><span>₴ 5 тис.</span><span>₴ 0</span></div>
+            <div class="chart-area-wrap">
+              <div class="chart-rule"></div><div class="chart-rule"></div><div class="chart-rule"></div><div class="chart-rule"></div>
+              <svg viewBox="0 0 700 210" preserveAspectRatio="none" aria-label="Демо-графік виторгу">
+                <defs>
+                  <linearGradient id="financeFill" x1="0" x2="0" y1="0" y2="1">
+                    <stop offset="0" stop-color="#ed8057" stop-opacity=".25"/>
+                    <stop offset="1" stop-color="#ed8057" stop-opacity="0"/>
+                  </linearGradient>
+                </defs>
+                <path fill="url(#financeFill)" d="M0,155 C55,146 66,116 120,130 S180,143 230,99 S295,116 350,86 S405,105 460,62 S520,80 570,52 S635,65 700,20 L700,210 L0,210Z"/>
+                <path class="finance-line" d="M0,155 C55,146 66,116 120,130 S180,143 230,99 S295,116 350,86 S405,105 460,62 S520,80 570,52 S635,65 700,20"/>
+              </svg>
+              <div class="chart-x"><span>Пн</span><span>Вт</span><span>Ср</span><span>Чт</span><span>Пт</span><span>Сб</span><span>Нд</span></div>
+            </div>
+          </div>
+        </article>
+
+        <article class="admin-panel">
+          <div class="panel-heading">
+            <div><h2>Останні надходження</h2><p>Останні успішні оплати з бази даних</p></div>
+            <button class="quiet-button" data-open-tab="transactions">Усі транзакції ↗</button>
+          </div>
+          <div class="recent-list" id="recentPayments"><p>Завантажуємо оплати…</p></div>
+        </article>
+      </section>
+
+      <section class="admin-content tab-panel" id="transactionsPanel">
+        <div class="page-title-row">
+          <div>
+            <div class="eyebrow">Рух коштів</div>
+            <h1>Транзакції</h1>
+            <p>Історія замовлень і оплат.</p>
+          </div>
+          <button class="select-pill">Останні 7 днів⌄</button>
+        </div>
+        <div class="filter-toolbar">
+          <div class="search-box"><span>⌕</span><input id="transactionSearch" placeholder="Пошук за номером або товаром"></div>
+          <select id="transactionFilter">
+            <option value="all">Усі операції</option>
+            <option value="sale">Продажі</option>
+            <option value="expense">Витрати</option>
+          </select>
+        </div>
+        <article class="admin-panel table-panel">
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>Номер</th><th>Опис</th><th>Дата</th><th>Тип</th><th>Сума</th><th>Статус</th></tr></thead>
+              <tbody id="transactionRows"></tbody>
+            </table>
+          </div>
+        </article>
+      </section>
+
+      <section class="admin-content tab-panel" id="restockPanel">
+        <div class="page-title-row">
+          <div>
+            <div class="eyebrow">Контроль запасів</div>
+            <h1>Поповнення</h1>
+            <p>Залишки товарів із каталогу, збережені в базі даних.</p>
+          </div>
+          <span class="attention-summary"><i></i> <b id="lowStockCount">0</b> товарів потребують уваги</span>
+        </div>
+        <div class="restock-summary">
+          <article><span>Низький запас</span><b id="lowStockSummary">0 товарів</b><small>Залишок менше 5 одиниць</small></article>
+          <article><span>Немає в наявності</span><b id="emptyStockSummary">0 товарів</b><small>Залишок дорівнює нулю</small></article>
+          <article><span>Останнє оновлення</span><b>Автоматично</b><small>Дані з локальної бази</small></article>
+        </div>
+        <div class="restock-grid" id="restockGrid"></div>
+      </section>
+
+      <section class="admin-content tab-panel" id="catalogPanel">
+        <div class="page-title-row">
+          <div>
+            <div class="eyebrow">Товари в системі</div>
+            <h1>Каталог</h1>
+            <p>Керуй асортиментом бета-вітрини.</p>
+          </div>
+          <button class="button button-dark" id="openProductModal"><span>＋</span> Додати товар</button>
+        </div>
+        <div class="filter-toolbar">
+          <div class="search-box"><span>⌕</span><input id="catalogSearch" placeholder="Знайти товар"></div>
+          <select id="catalogFilter">
+            <option value="all">Усі категорії</option>
+            <option value="snacks">Перекуси</option>
+            <option value="drinks">Напої</option>
+            <option value="meals">Готові страви</option>
+          </select>
+        </div>
+        <article class="admin-panel table-panel">
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>Товар</th><th>Категорія</th><th>Ціна</th><th>Залишок</th><th>Статус</th></tr></thead>
+              <tbody id="catalogRows"></tbody>
+            </table>
+          </div>
+        </article>
+      </section>
+
+      <footer class="admin-footer">
+        <a class="brand" href="index.html"><span class="brand-mark">к.</span><span>Крихта</span></a>
+        <span>Бета-версія · демонстраційні дані</span>
+      </footer>
+    </main>
+  </div>
+
+  <div class="admin-toast" id="adminToast" role="status"></div>
+  <div class="modal-backdrop" id="adminModal">
+    <form class="modal-card" id="adminProductForm">
+      <button type="button" class="modal-close" id="closeProductModal" aria-label="Закрити">×</button>
+      <div class="eyebrow">Нова позиція</div>
+      <h2>Додати товар</h2>
+      <p>Товар збережеться у базі й з’явиться у вітрині.</p>
+      <label>Назва товару<input name="name" required placeholder="Наприклад, гранола з ягодами"></label>
+      <div class="form-row">
+        <label>Ціна, ₴<input name="price" required type="number" min="1" placeholder="95"></label>
+        <label>Залишок<input name="stock" required type="number" min="0" placeholder="12"></label>
+      </div>
+      <label>Категорія
+        <select name="category">
+          <option value="snacks">Перекуси</option>
+          <option value="drinks">Напої</option>
+          <option value="meals">Готові страви</option>
+        </select>
+      </label>
+      <button class="button button-dark modal-submit" type="submit">Зберегти товар <span>↗</span></button>
+    </form>
+  </div>
+
+  <script src="admin.js"></script>
+</body>
+</html>

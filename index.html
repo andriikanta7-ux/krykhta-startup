@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f3ec">
+  <meta name="description" content="Крихта — бета-вітрина локальних смаків і крамниць самообслуговування.">
+  <title>Крихта — їжа поруч</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="Крихта — на головну">
+        <span class="brand-mark">к.</span><span>Крихта</span>
+      </a>
+      <nav class="main-nav" aria-label="Головна навігація">
+        <a class="nav-link active" href="index.html">Для покупців</a>
+        <a class="nav-link" href="admin.html">Для команди</a>
+      </nav>
+      <div class="top-actions">
+        <button class="cart-button" id="cartButton" aria-label="Відкрити кошик">
+          <span class="cart-symbol">♧</span><span>Кошик</span><b id="cartCount">0</b>
+        </button>
+        <button class="avatar" aria-label="Профіль">М</button>
+      </div>
+    </header>
+
+    <main id="shopView" class="view active-view">
+      <section class="hero">
+        <div class="hero-copy">
+          <div class="eyebrow"><span class="sparkle">✳</span> Свіже, поруч, без черги</div>
+          <h1>Хороша їжа.<br><span>Просто поруч.</span></h1>
+          <p>Знайомся з локальними смаками та забирай улюблене у наших розумних крамницях.</p>
+          <a class="button button-dark" href="#catalog">Знайти щось смачне <span>↘</span></a>
+          <div class="hero-note">
+            <span class="mini-avatars"><i>А</i><i>О</i><i>І</i></span>
+            <span>Локальні смаки — <b>поруч</b></span>
+          </div>
+        </div>
+
+        <div class="hero-art" aria-label="Ілюстрація крамниці Крихта">
+          <div class="art-orbit orbit-one"></div>
+          <div class="art-orbit orbit-two"></div>
+          <div class="art-sun"></div>
+          <div class="art-leaf leaf-one">✳</div>
+          <div class="art-leaf leaf-two">✿</div>
+          <div class="machine">
+            <div class="machine-top"><span>Крихта</span><span class="machine-led"></span></div>
+            <div class="machine-window">
+              <div class="shelf">
+                <span class="jar jar-red"></span>
+                <span class="jar jar-yellow"></span>
+                <span class="jar jar-green"></span>
+                <span class="jar jar-pink"></span>
+              </div>
+              <div class="shelf">
+                <span class="box box-peach">🥐</span>
+                <span class="box box-lilac">🥗</span>
+                <span class="box box-blue">🥤</span>
+                <span class="box box-cream">🍪</span>
+              </div>
+              <div class="shelf">
+                <span class="jar jar-blue"></span>
+                <span class="jar jar-orange"></span>
+                <span class="jar jar-pink"></span>
+              </div>
+            </div>
+            <div class="machine-footer"><span>СМАЧНОГО!</span><span class="pickup">↓</span></div>
+          </div>
+          <div class="floating-tag tag-fresh"><span>✦</span> від локальних</div>
+          <div class="floating-tag tag-open"><span class="live-dot"></span> самообслуговування</div>
+          <div class="art-caption">Маленька крамниця<br>з великим смаком</div>
+        </div>
+      </section>
+
+      <section class="stats-strip">
+        <div><b>Свіже</b><span>добірка локальних смаків</span></div>
+        <div><b>Швидко</b><span>без черги</span></div>
+        <div><b>Просто</b><span>обирай і забирай</span></div>
+        <div class="strip-note">Їжа поруч <span>↗</span></div>
+      </section>
+
+      <section class="catalog-section" id="catalog">
+        <div class="section-heading">
+          <div>
+            <div class="eyebrow">Наша вітрина</div>
+            <h2>Що сьогодні <span>смачненького?</span></h2>
+          </div>
+        </div>
+        <div class="filter-row" role="group" aria-label="Категорії товарів">
+          <button class="filter active" data-category="all">Усе смачне <span>8</span></button>
+          <button class="filter" data-category="snacks">Перекуси</button>
+          <button class="filter" data-category="drinks">Напої</button>
+          <button class="filter" data-category="meals">Готові страви</button>
+        </div>
+        <div class="product-grid" id="productGrid"></div>
+        <div class="catalog-foot">
+          <span>Показано 8 з 24 смаколиків</span>
+          <button class="button button-light" id="moreButton">Показати ще <span>＋</span></button>
+        </div>
+      </section>
+
+      <footer class="footer">
+        <a class="brand" href="#"><span class="brand-mark">к.</span><span>Крихта</span></a>
+        <span>Їжа поруч. І люди, які її люблять.</span>
+        <span>Зроблено з апетитом у Львові <b>♥</b></span>
+      </footer>
+    </main>
+
+    <main id="teamView" class="view team-view">
+      <div class="team-heading">
+        <div>
+          <div class="eyebrow"><span class="live-dot"></span> Робочий простір команди</div>
+          <h1>Привіт, команда <span>👋</span></h1>
+          <p>Ось як справи у твоїх крамницях сьогодні.</p>
+        </div>
+        <div class="team-heading-actions">
+          <span class="date-pill">Сьогодні, 17 листопада <span>⌄</span></span>
+          <button class="button button-dark" id="addProductButton"><span>＋</span> Додати товар</button>
+        </div>
+      </div>
+
+      <div class="demo-banner">
+        <span class="demo-icon">i</span>
+        <span><b>Демо-режим.</b> Тут показані приклади даних — зміни зберігаються лише у цьому браузері.</span>
+        <button aria-label="Закрити повідомлення" id="dismissDemo">×</button>
+      </div>
+
+      <section class="metric-grid">
+        <article class="metric-card">
+          <div class="metric-top"><span>Продажі сьогодні</span><span class="metric-icon peach">↗</span></div>
+          <div class="metric-value">₴ 18 420</div>
+          <div class="metric-foot"><span class="trend">↗ 12.8%</span> до минулого тижня</div>
+          <div class="sparkline spark-peach"><i style="height:25%"></i><i style="height:40%"></i><i style="height:34%"></i><i style="height:58%"></i><i style="height:46%"></i><i style="height:72%"></i><i style="height:62%"></i><i style="height:88%"></i><i style="height:70%"></i><i style="height:100%"></i></div>
+        </article>
+        <article class="metric-card">
+          <div class="metric-top"><span>Замовлень</span><span class="metric-icon lavender">⌁</span></div>
+          <div class="metric-value">146</div>
+          <div class="metric-foot"><span class="trend">↗ 8.2%</span> до минулого тижня</div>
+          <div class="sparkline spark-lavender"><i style="height:45%"></i><i style="height:32%"></i><i style="height:55%"></i><i style="height:48%"></i><i style="height:72%"></i><i style="height:60%"></i><i style="height:86%"></i><i style="height:75%"></i><i style="height:90%"></i><i style="height:100%"></i></div>
+        </article>
+        <article class="metric-card">
+          <div class="metric-top"><span>Активні крамниці</span><span class="metric-icon mint">⌖</span></div>
+          <div class="metric-value">12 <small>/ 14</small></div>
+          <div class="metric-foot"><span class="status-online"><i></i> 12 онлайн</span> · 2 потребують уваги</div>
+          <div class="mini-progress"><span style="width:86%"></span></div>
+          <div class="progress-label"><span>Покриття мережі</span><b>86%</b></div>
+        </article>
+        <article class="metric-card">
+          <div class="metric-top"><span>Середній чек</span><span class="metric-icon butter">⌁</span></div>
+          <div class="metric-value">₴ 126 <small>.15</small></div>
+          <div class="metric-foot"><span class="trend">↗ 4.6%</span> до минулого тижня</div>
+          <div class="sparkline spark-butter"><i style="height:30%"></i><i style="height:43%"></i><i style="height:38%"></i><i style="height:62%"></i><i style="height:54%"></i><i style="height:66%"></i><i style="height:59%"></i><i style="height:77%"></i><i style="height:82%"></i><i style="height:100%"></i></div>
+        </article>
+      </section>
+
+      <section class="dashboard-grid">
+        <article class="panel sales-panel">
+          <div class="panel-heading">
+            <div><h2>Продажі</h2><p>Динаміка за останні 7 днів</p></div>
+            <button class="select-pill">Цей тиждень⌄</button>
+          </div>
+          <div class="chart-legend"><span><i class="legend-dot"></i> Цього тижня</span><span><i class="legend-dot pale"></i> Минулого тижня</span></div>
+          <div class="chart-wrap">
+            <div class="y-labels"><span>₴ 6к</span><span>₴ 4к</span><span>₴ 2к</span><span>₴ 0</span></div>
+            <div class="chart">
+              <div class="gridline"></div><div class="gridline"></div><div class="gridline"></div><div class="gridline"></div>
+              <svg viewBox="0 0 700 210" preserveAspectRatio="none" aria-label="Графік продажів">
+                <defs><linearGradient id="fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#f49b70" stop-opacity=".24"/><stop offset="1" stop-color="#f49b70" stop-opacity="0"/></linearGradient></defs>
+                <path class="chart-area" d="M0,145 C40,130 55,120 100,128 S155,145 200,105 S260,115 300,95 S355,122 400,82 S455,100 500,62 S560,75 600,52 S660,65 700,22 L700,210 L0,210Z"/>
+                <path class="chart-line" d="M0,145 C40,130 55,120 100,128 S155,145 200,105 S260,115 300,95 S355,122 400,82 S455,100 500,62 S560,75 600,52 S660,65 700,22"/>
+                <path class="chart-prev" d="M0,165 C50,155 50,145 100,150 S155,118 200,138 S255,130 300,132 S355,98 400,112 S455,122 500,100 S555,112 600,92 S655,98 700,82"/>
+              </svg>
+              <div class="x-labels"><span>Пн</span><span>Вт</span><span>Ср</span><span>Чт</span><span>Пт</span><span>Сб</span><span>Нд</span></div>
+            </div>
+          </div>
+        </article>
+
+        <article class="panel stock-panel">
+          <div class="panel-heading"><div><h2>Потрібна увага</h2><p>Товари з малим залишком</p></div><button class="icon-button" aria-label="Додаткові дії">···</button></div>
+          <div id="lowStockList" class="stock-list"></div>
+          <button class="panel-link" id="inventoryButton">До всіх товарів <span>↗</span></button>
+        </article>
+
+        <article class="panel locations-panel">
+          <div class="panel-heading"><div><h2>Твої локації</h2><p>Статус крамниць у мережі</p></div><button class="text-link">Усі <span>↗</span></button></div>
+          <div id="locationList" class="location-list"></div>
+          <button class="panel-link">Керувати локаціями <span>↗</span></button>
+        </article>
+
+        <article class="panel orders-panel">
+          <div class="panel-heading"><div><h2>Останні продажі</h2><p>Оновлюється автоматично</p></div><button class="text-link">Усі продажі <span>↗</span></button></div>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>Замовлення</th><th>Клієнт</th><th>Крамниця</th><th>Сума</th><th>Статус</th></tr></thead>
+              <tbody id="orderRows"></tbody>
+            </table>
+          </div>
+        </article>
+      </section>
+
+      <footer class="footer team-footer">
+        <a class="brand" href="#"><span class="brand-mark">к.</span><span>Крихта</span></a>
+        <span>Командний простір · Демо-дані</span>
+        <span>Зроблено з апетитом у Львові <b>♥</b></span>
+      </footer>
+    </main>
+
+    <div class="toast" id="toast" role="status"></div>
+  </div>
+
+  <div class="modal-backdrop" id="modal">
+    <form class="modal-card" id="productForm">
+      <button type="button" class="modal-close" id="closeModal" aria-label="Закрити">×</button>
+      <div class="eyebrow">Нова позиція</div>
+      <h2>Додати товар</h2>
+      <p>Демо-товар збережеться у цьому браузері.</p>
+      <label>Назва товару<input name="name" required placeholder="Наприклад, гранола з ягодами"></label>
+      <div class="form-row">
+        <label>Ціна, ₴<input name="price" required type="number" min="1" placeholder="95"></label>
+        <label>Залишок<input name="stock" required type="number" min="0" placeholder="12"></label>
+      </div>
+      <label>Категорія
+        <select name="category">
+          <option value="snacks">Перекуси</option>
+          <option value="drinks">Напої</option>
+          <option value="meals">Готові страви</option>
+        </select>
+      </label>
+      <button class="button button-dark modal-submit" type="submit">Зберегти товар <span>↗</span></button>
+    </form>
+  </div>
+
+  <div class="cart-backdrop" id="cartBackdrop"></div>
+  <aside class="cart-drawer" id="cartDrawer" aria-label="Кошик покупок" aria-hidden="true">
+    <div class="cart-heading">
+      <div><div class="eyebrow">Твоя добірка</div><h2>Кошик <span id="cartHeadingCount">(0)</span></h2></div>
+      <button class="modal-close" id="closeCart" aria-label="Закрити кошик">×</button>
+    </div>
+    <p class="cart-location"><span class="live-dot"></span> Самовивіз із крамниці «Крихта»</p>
+    <div class="cart-items" id="cartItems"></div>
+    <div class="cart-empty" id="cartEmpty"><span>🧺</span><b>Поки що порожньо</b><p>Додай щось смачненьке з вітрини.</p></div>
+    <div class="cart-summary">
+      <div><span>Разом</span><b id="cartTotal">₴ 0</b></div>
+      <button class="button button-dark" id="checkoutButton">Перейти до оформлення <span>↗</span></button>
+      <small>Тестова оплата через Monobank</small>
+    </div>
+  </aside>
+
+  <script src="app.js"></script>
+</body>
+</html>
