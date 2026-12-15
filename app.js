@@ -340,11 +340,41 @@ async function loadLiveLockersAndOrders() {
   renderDashboard();
 
   const readyOrder = liveOrders.find(o => o.status === 'ready');
-  if (activeSlot) {
-    activeSlot.innerHTML = readyOrder
-      ? `<div class="sb-active-order">🔓 Комірка #${readyOrder.locker_id} готова · PIN <b>${readyOrder.pickup_pin}</b> · <a href="payment-result.html?order_id=${readyOrder.id}">Відкрити</a></div>`
-      : '';
+  if (!activeSlot) return;
+
+  if (!readyOrder) {
+    activeSlot.innerHTML = '';
+    return;
   }
+
+  activeSlot.innerHTML = `
+    <div class="sb-active-order">
+      <span>🔓 Комірка #${readyOrder.locker_id} · PIN <b>${readyOrder.pickup_pin}</b></span>
+      <button type="button" class="sb-btn sb-btn-primary" id="sbQuickUnlockBtn">Відкрити комірку</button>
+      <a href="payment-result.html?order_id=${readyOrder.id}">Деталі</a>
+    </div>
+  `;
+
+  document.querySelector('#sbQuickUnlockBtn').addEventListener('click', async e => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    btn.textContent = 'Відкриваємо…';
+
+    const { data, error } = await window.sb.rpc('request_locker_unlock', {
+      p_order_id: readyOrder.id,
+      p_pin: readyOrder.pickup_pin
+    });
+
+    if (error || !data?.ok) {
+      showToast(data?.error || error?.message || 'Не вдалося відкрити комірку');
+      btn.disabled = false;
+      btn.textContent = 'Відкрити комірку';
+      return;
+    }
+
+    showToast(`Комірку #${data.locker_id} відкрито!`);
+    await loadLiveLockersAndOrders();
+  });
 }
 
 // ==========================================

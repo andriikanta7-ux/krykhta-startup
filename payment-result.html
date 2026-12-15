@@ -7,7 +7,6 @@
   <title>Статус оплати — Крихта</title>
   <link rel="stylesheet" href="styles.css">
   <style>
-    [hidden] { display: none !important; }
     .payment-result { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
     .payment-card { width: min(100%, 480px); padding: 36px; border: 1px solid #e9e7df; border-radius: 12px; background: #fffefa; text-align: center; }
     .payment-mark { width: 56px; height: 56px; margin: 0 auto 20px; display: grid; place-items: center; border-radius: 50%; background: #e7efdf; color: #69845f; font-size: 24px; }
@@ -15,12 +14,13 @@
     .payment-mark.failed { background: #f8e8dd; color: #c47755; }
     .payment-card h1 { margin: 0 0 10px; font: 700 26px var(--head); }
     .payment-card p { color: #85867d; font-size: 13px; line-height: 1.6; }
-    .payment-meta { margin: 20px 0; padding: 15px; border-radius: 7px; background: #f5f3ec; color: #62635b; font-size: 13px; line-height: 1.7; }
+    .payment-meta { margin: 20px 0; padding: 15px; border-radius: 7px; background: #f5f3ec; color: #62635b; font-size: 13px; line-height: 1.7; word-break: break-word; }
     .locker-box { margin: 16px 0; padding: 16px; border: 1px dashed #69845f; border-radius: 8px; background: #f3f7ef; }
     .locker-box strong { display: block; font-size: 18px; color: #2b3028; }
     .locker-pin { display: inline-block; margin-top: 6px; padding: 4px 12px; border-radius: 6px; background: #fffefa; font-weight: 700; letter-spacing: 2px; color: #2b3028; }
     .actions { display: flex; flex-direction: column; gap: 10px; margin-top: 18px; }
-    .button-unlock { background: #4f6d46; color: #fff; border: none; cursor: pointer; }
+    .button-unlock { justify-content: center; background: #4f6d46; color: #fff; border: none; cursor: pointer; }
+    .button-unlock:hover { background: #3f5a37; }
     .button-unlock:disabled { opacity: 0.6; cursor: not-allowed; }
   </style>
 </head>
@@ -37,7 +37,7 @@
         <div class="locker-pin" id="lockerPin">----</div>
       </div>
       <div class="actions">
-        <button class="button button-unlock" id="unlockButton" hidden>Відкрити комірку <span>🔓</span></button>
+        <button type="button" class="button button-unlock" id="unlockButton" hidden>Відкрити комірку <span>🔓</span></button>
         <a class="button button-dark" href="index.html">Повернутися до вітрини <span>↗</span></a>
       </div>
     </section>
@@ -58,89 +58,95 @@
 
     let currentOrder = null;
 
-    async function fetchOrderWithFreshSession() {
-      let { data: { user }, error: userError } = await window.sb.auth.getUser();
-      if (userError || !user) {
-        const refreshed = await window.sb.auth.refreshSession();
-        user = refreshed.data?.user ?? null;
-      }
-      if (!user) return { user: null, order: null, error: null };
-
-      const { data: order, error } = await window.sb
-        .from('orders')
-        .select('id, order_code, locker_id, pickup_pin, status, payment_status, amount_minor, items_summary')
-        .eq('id', orderId)
-        .maybeSingle();
-
-      return { user, order, error };
+    function showError(heading, detail, extraHtml = '') {
+      title.textContent = heading;
+      message.textContent = detail;
+      mark.textContent = '!';
+      mark.classList.remove('pending');
+      mark.classList.add('failed');
+      lockerBox.hidden = true;
+      unlockButton.hidden = true;
+      if (extraHtml) meta.innerHTML = extraHtml;
     }
 
     async function loadOrder() {
-      if (!orderId) {
-        title.textContent = 'Не знайшли номер замовлення';
-        message.textContent = 'Повернися до вітрини та спробуй оформити кошик ще раз.';
-        mark.textContent = '!';
-        mark.classList.remove('pending');
-        mark.classList.add('failed');
-        return;
-      }
+      try {
+        if (!orderId) {
+          showError('Не знайшли номер замовлення', 'Повернися до вітрини та спробуй оформити кошик ще раз.');
+          return;
+        }
 
-      const { user, order, error } = await fetchOrderWithFreshSession();
+        if (!window.sb) {
+          showError('Немає з’єднання з Supabase', 'Перевір, що supabase-client.js підключено без помилок.');
+          return;
+        }
 
-      if (!user) {
-        title.textContent = 'Потрібен вхід в акаунт';
-        message.textContent = 'Сесія закінчилася. Повернися на головну сторінку, увійди знову і відкрий замовлення.';
-        mark.textContent = '!';
-        mark.classList.remove('pending');
-        mark.classList.add('failed');
-        meta.textContent = `ID: ${orderId}`;
-        return;
-      }
+        const { data: { session }, error: sessionError } = await window.sb.auth.getSession();
+        if (sessionError) throw sessionError;
 
-      if (error || !order) {
-        title.textContent = 'Замовлення не знайдено';
-        message.textContent = error?.message || 'База не повернула замовлення для цього акаунту.';
-        mark.textContent = '!';
-        mark.classList.remove('pending');
-        mark.classList.add('failed');
-        meta.innerHTML = `ID: ${orderId}<br>Акаунт: <b>${user.email}</b>`;
-        return;
-      }
+        if (!session?.user) {
+          showError(
+            'Потрібен вхід в акаунт',
+            'Повернися на головну сторінку, увійди в акаунт і відкрий замовлення з верхньої панелі.',
+            `ID: ${orderId}`
+          );
+          return;
+        }
 
-      currentOrder = order;
-      const amountUah = order.amount_minor != null ? ` · ₴ ${(order.amount_minor / 100).toFixed(0)}` : '';
-      meta.innerHTML = `<b>Замовлення ${order.order_code}</b>${amountUah}<br>${order.items_summary || ''}`;
+        const { data: order, error } = await window.sb
+          .from('orders')
+          .select('id, order_code, locker_id, pickup_pin, status, payment_status, amount_minor, items_summary')
+          .eq('id', orderId)
+          .maybeSingle();
 
-      if (order.status === 'picked_up') {
-        title.textContent = 'Замовлення вже отримано';
-        message.textContent = 'Дякуємо! Комірку вже було відкрито.';
-        mark.textContent = '✓';
-        mark.classList.remove('pending', 'failed');
-        lockerBox.hidden = true;
-        unlockButton.hidden = true;
-        return;
-      }
+        if (error) throw error;
 
-      if (order.payment_status === 'paid' && order.status === 'ready') {
-        title.textContent = 'Оплату підтверджено';
-        message.textContent = 'Підійди до крамниці та натисни кнопку нижче, щоб відкрити свою комірку.';
-        mark.textContent = '✓';
-        mark.classList.remove('pending', 'failed');
+        if (!order) {
+          showError(
+            'Замовлення не знайдено',
+            'Переконайся, що ти увійшов у той самий акаунт, з якого оформлював замовлення.',
+            `ID: ${orderId}<br>Акаунт: <b>${session.user.email}</b>`
+          );
+          return;
+        }
 
-        lockerLabel.textContent = `Комірка #${order.locker_id}`;
-        lockerPin.textContent = order.pickup_pin;
-        lockerBox.hidden = false;
-        unlockButton.hidden = false;
-      } else if (['failed', 'refunded'].includes(order.payment_status) || order.status === 'cancelled') {
-        title.textContent = 'Замовлення скасовано';
-        message.textContent = 'Повернися до вітрини та спробуй оформити кошик ще раз.';
-        mark.textContent = '×';
-        mark.classList.remove('pending');
-        mark.classList.add('failed');
-      } else {
-        title.textContent = 'Очікуємо підтвердження';
-        message.textContent = 'Замовлення ще обробляється. Сторінка перевірить статус ще раз.';
-        setTimeout(loadOrder, 3000);
+        currentOrder = order;
+        const amountUah = order.amount_minor != null ? ` · ₴ ${(order.amount_minor / 100).toFixed(0)}` : '';
+        meta.innerHTML = `<b>Замовлення ${order.order_code}</b>${amountUah}<br>${order.items_summary || ''}`;
+
+        if (order.status === 'picked_up') {
+          title.textContent = 'Замовлення вже отримано';
+          message.textContent = 'Дякуємо! Комірку вже було відкрито.';
+          mark.textContent = '✓';
+          mark.classList.remove('pending', 'failed');
+          lockerBox.hidden = true;
+          unlockButton.hidden = true;
+          return;
+        }
+
+        if (order.status === 'ready' && (!order.payment_status || order.payment_status === 'paid')) {
+          title.textContent = 'Оплату підтверджено';
+          message.textContent = 'Підійди до крамниці та натисни кнопку нижче, щоб відкрити свою комірку.';
+          mark.textContent = '✓';
+          mark.classList.remove('pending', 'failed');
+
+          lockerLabel.textContent = `Комірка #${order.locker_id}`;
+          lockerPin.textContent = order.pickup_pin;
+          lockerBox.hidden = false;
+          unlockButton.hidden = false;
+        } else if (['failed', 'refunded'].includes(order.payment_status) || order.status === 'cancelled') {
+          showError('Замовлення скасовано', 'Повернися до вітрини та спробуй оформити кошик ще раз.');
+        } else {
+          title.textContent = 'Очікуємо підтвердження';
+          message.textContent = 'Замовлення ще обробляється. Сторінка перевірить статус ще раз.';
+          setTimeout(loadOrder, 3000);
+        }
+      } catch (err) {
+        showError(
+          'Помилка завантаження',
+          err?.message || 'Сталася невідома помилка під час перевірки замовлення.',
+          `ID: ${orderId || '—'}`
+        );
       }
     }
 
@@ -149,21 +155,24 @@
       unlockButton.disabled = true;
       unlockButton.innerHTML = 'Відкриваємо комірку… <span>⏳</span>';
 
-      const { data, error } = await window.sb.rpc('request_locker_unlock', {
-        p_order_id: currentOrder.id,
-        p_pin: currentOrder.pickup_pin
-      });
+      try {
+        const { data, error } = await window.sb.rpc('request_locker_unlock', {
+          p_order_id: currentOrder.id,
+          p_pin: currentOrder.pickup_pin
+        });
 
-      if (error || !data?.ok) {
-        alert(data?.error || error?.message || 'Не вдалося відкрити комірку');
+        if (error || !data?.ok) {
+          throw new Error(data?.error || error?.message || 'Не вдалося відкрити комірку');
+        }
+
+        title.textContent = `Комірку #${data.locker_id} відкрито!`;
+        message.textContent = 'Забери своє замовлення та щільно зачини дверцята.';
+        unlockButton.hidden = true;
+      } catch (err) {
+        alert(err.message);
         unlockButton.disabled = false;
         unlockButton.innerHTML = 'Відкрити комірку <span>🔓</span>';
-        return;
       }
-
-      title.textContent = `Комірку #${data.locker_id} відкрито!`;
-      message.textContent = 'Забери своє замовлення та щільно зачини дверцята.';
-      unlockButton.hidden = true;
     });
 
     loadOrder();
