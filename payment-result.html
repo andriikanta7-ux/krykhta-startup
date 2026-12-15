@@ -7,6 +7,7 @@
   <title>Статус оплати — Крихта</title>
   <link rel="stylesheet" href="styles.css">
   <style>
+    [hidden] { display: none !important; }
     .payment-result { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
     .payment-card { width: min(100%, 480px); padding: 36px; border: 1px solid #e9e7df; border-radius: 12px; background: #fffefa; text-align: center; }
     .payment-mark { width: 56px; height: 56px; margin: 0 auto 20px; display: grid; place-items: center; border-radius: 50%; background: #e7efdf; color: #69845f; font-size: 24px; }
@@ -57,6 +58,23 @@
 
     let currentOrder = null;
 
+    async function fetchOrderWithFreshSession() {
+      let { data: { user }, error: userError } = await window.sb.auth.getUser();
+      if (userError || !user) {
+        const refreshed = await window.sb.auth.refreshSession();
+        user = refreshed.data?.user ?? null;
+      }
+      if (!user) return { user: null, order: null, error: null };
+
+      const { data: order, error } = await window.sb
+        .from('orders')
+        .select('id, order_code, locker_id, pickup_pin, status, payment_status, amount_minor, items_summary')
+        .eq('id', orderId)
+        .maybeSingle();
+
+      return { user, order, error };
+    }
+
     async function loadOrder() {
       if (!orderId) {
         title.textContent = 'Не знайшли номер замовлення';
@@ -67,19 +85,25 @@
         return;
       }
 
-      const { data: order, error } = await window.sb
-        .from('orders')
-        .select('id, order_code, locker_id, pickup_pin, status, payment_status, amount_minor, items_summary, lockers(label)')
-        .eq('id', orderId)
-        .single();
+      const { user, order, error } = await fetchOrderWithFreshSession();
 
-      if (error || !order) {
-        title.textContent = 'Замовлення не знайдено';
-        message.textContent = 'Переконайся, що ти увійшов у той самий акаунт, з якого оформлював замовлення.';
+      if (!user) {
+        title.textContent = 'Потрібен вхід в акаунт';
+        message.textContent = 'Сесія закінчилася. Повернися на головну сторінку, увійди знову і відкрий замовлення.';
         mark.textContent = '!';
         mark.classList.remove('pending');
         mark.classList.add('failed');
         meta.textContent = `ID: ${orderId}`;
+        return;
+      }
+
+      if (error || !order) {
+        title.textContent = 'Замовлення не знайдено';
+        message.textContent = error?.message || 'База не повернула замовлення для цього акаунту.';
+        mark.textContent = '!';
+        mark.classList.remove('pending');
+        mark.classList.add('failed');
+        meta.innerHTML = `ID: ${orderId}<br>Акаунт: <b>${user.email}</b>`;
         return;
       }
 
@@ -92,6 +116,8 @@
         message.textContent = 'Дякуємо! Комірку вже було відкрито.';
         mark.textContent = '✓';
         mark.classList.remove('pending', 'failed');
+        lockerBox.hidden = true;
+        unlockButton.hidden = true;
         return;
       }
 
@@ -101,7 +127,7 @@
         mark.textContent = '✓';
         mark.classList.remove('pending', 'failed');
 
-        lockerLabel.textContent = order.lockers?.label || `Комірка #${order.locker_id}`;
+        lockerLabel.textContent = `Комірка #${order.locker_id}`;
         lockerPin.textContent = order.pickup_pin;
         lockerBox.hidden = false;
         unlockButton.hidden = false;
