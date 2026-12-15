@@ -5,3 +5,4 @@ __pycache__/
 *.py[cod]
 storage/
 .DS_Store
+node_modules/
