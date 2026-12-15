@@ -14,27 +14,50 @@
     .payment-mark.failed { background: #f8e8dd; color: #c47755; }
     .payment-card h1 { margin: 0 0 10px; font: 700 26px var(--head); }
     .payment-card p { color: #85867d; font-size: 13px; line-height: 1.6; }
-    .payment-meta { margin: 20px 0; padding: 15px; border-radius: 7px; background: #f5f3ec; color: #62635b; font-size: 12px; }
+    .payment-meta { margin: 20px 0; padding: 15px; border-radius: 7px; background: #f5f3ec; color: #62635b; font-size: 13px; line-height: 1.7; }
+    .locker-box { margin: 16px 0; padding: 16px; border: 1px dashed #69845f; border-radius: 8px; background: #f3f7ef; }
+    .locker-box strong { display: block; font-size: 18px; color: #2b3028; }
+    .locker-pin { display: inline-block; margin-top: 6px; padding: 4px 12px; border-radius: 6px; background: #fffefa; font-weight: 700; letter-spacing: 2px; color: #2b3028; }
+    .actions { display: flex; flex-direction: column; gap: 10px; margin-top: 18px; }
+    .button-unlock { background: #4f6d46; color: #fff; border: none; cursor: pointer; }
+    .button-unlock:disabled { opacity: 0.6; cursor: not-allowed; }
   </style>
 </head>
 <body>
   <main class="payment-result">
     <section class="payment-card">
       <div class="payment-mark pending" id="paymentMark">…</div>
-      <h1 id="paymentTitle">Перевіряємо оплату</h1>
-      <p id="paymentMessage">Зачекай кілька секунд, поки банк підтвердить статус.</p>
+      <h1 id="paymentTitle">Перевіряємо замовлення</h1>
+      <p id="paymentMessage">Зачекай секунду, завантажуємо деталі комірки.</p>
       <div class="payment-meta" id="paymentMeta"></div>
-      <a class="button button-dark" href="index.html">Повернутися до вітрини <span>↗</span></a>
+      <div class="locker-box" id="lockerBox" hidden>
+        <strong id="lockerLabel">Комірка #1</strong>
+        <span>PIN-код отримання:</span>
+        <div class="locker-pin" id="lockerPin">----</div>
+      </div>
+      <div class="actions">
+        <button class="button button-unlock" id="unlockButton" hidden>Відкрити комірку <span>🔓</span></button>
+        <a class="button button-dark" href="index.html">Повернутися до вітрини <span>↗</span></a>
+      </div>
     </section>
   </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="supabase-client.js"></script>
   <script>
     const orderId = new URLSearchParams(location.search).get('order_id');
     const title = document.querySelector('#paymentTitle');
     const message = document.querySelector('#paymentMessage');
     const mark = document.querySelector('#paymentMark');
     const meta = document.querySelector('#paymentMeta');
+    const lockerBox = document.querySelector('#lockerBox');
+    const lockerLabel = document.querySelector('#lockerLabel');
+    const lockerPin = document.querySelector('#lockerPin');
+    const unlockButton = document.querySelector('#unlockButton');
 
-    async function refreshStatus() {
+    let currentOrder = null;
+
+    async function loadOrder() {
       if (!orderId) {
         title.textContent = 'Не знайшли номер замовлення';
         message.textContent = 'Повернися до вітрини та спробуй оформити кошик ще раз.';
@@ -44,40 +67,80 @@
         return;
       }
 
-      meta.textContent = `Замовлення ${orderId}`;
-      try {
-        const response = await fetch(`/api/orders/${encodeURIComponent(orderId)}`);
-        const order = await response.json();
-        if (!response.ok) throw new Error(order.error || 'Не вдалося знайти замовлення');
+      const { data: order, error } = await window.sb
+        .from('orders')
+        .select('id, order_code, locker_id, pickup_pin, status, payment_status, amount_minor, items_summary, lockers(label)')
+        .eq('id', orderId)
+        .single();
 
-        if (order.status === 'paid') {
-          title.textContent = 'Оплату підтверджено';
-          message.textContent = 'Дякуємо! Замовлення успішно оплачено.';
-          mark.textContent = '✓';
-          mark.classList.remove('pending', 'failed');
-        } else if (['failed', 'expired', 'refunded'].includes(order.status)) {
-          title.textContent = 'Оплату не завершено';
-          message.textContent = 'Замовлення не оплачено. Можеш повернутися до вітрини та спробувати ще раз.';
-          mark.textContent = '×';
-          mark.classList.remove('pending');
-          mark.classList.add('failed');
-        } else {
-          title.textContent = 'Платіж ще обробляється';
-          message.textContent = 'Банк ще не надіслав остаточний статус. Сторінка перевірить його ще раз.';
-          mark.textContent = '…';
-          setTimeout(refreshStatus, 3000);
-        }
+      if (error || !order) {
+        title.textContent = 'Замовлення не знайдено';
+        message.textContent = 'Переконайся, що ти увійшов у той самий акаунт, з якого оформлював замовлення.';
+        mark.textContent = '!';
+        mark.classList.remove('pending');
+        mark.classList.add('failed');
+        meta.textContent = `ID: ${orderId}`;
+        return;
+      }
 
-        if (order.amount != null) {
-          meta.textContent = `Замовлення ${order.id} · ₴ ${Number(order.amount).toFixed(2)}`;
-        }
-      } catch {
-        title.textContent = 'Не вдалося перевірити оплату';
-        message.textContent = 'Перезавантаж сторінку за кілька секунд або повернися до вітрини.';
+      currentOrder = order;
+      const amountUah = order.amount_minor != null ? ` · ₴ ${(order.amount_minor / 100).toFixed(0)}` : '';
+      meta.innerHTML = `<b>Замовлення ${order.order_code}</b>${amountUah}<br>${order.items_summary || ''}`;
+
+      if (order.status === 'picked_up') {
+        title.textContent = 'Замовлення вже отримано';
+        message.textContent = 'Дякуємо! Комірку вже було відкрито.';
+        mark.textContent = '✓';
+        mark.classList.remove('pending', 'failed');
+        return;
+      }
+
+      if (order.payment_status === 'paid' && order.status === 'ready') {
+        title.textContent = 'Оплату підтверджено';
+        message.textContent = 'Підійди до крамниці та натисни кнопку нижче, щоб відкрити свою комірку.';
+        mark.textContent = '✓';
+        mark.classList.remove('pending', 'failed');
+
+        lockerLabel.textContent = order.lockers?.label || `Комірка #${order.locker_id}`;
+        lockerPin.textContent = order.pickup_pin;
+        lockerBox.hidden = false;
+        unlockButton.hidden = false;
+      } else if (['failed', 'refunded'].includes(order.payment_status) || order.status === 'cancelled') {
+        title.textContent = 'Замовлення скасовано';
+        message.textContent = 'Повернися до вітрини та спробуй оформити кошик ще раз.';
+        mark.textContent = '×';
+        mark.classList.remove('pending');
+        mark.classList.add('failed');
+      } else {
+        title.textContent = 'Очікуємо підтвердження';
+        message.textContent = 'Замовлення ще обробляється. Сторінка перевірить статус ще раз.';
+        setTimeout(loadOrder, 3000);
       }
     }
 
-    refreshStatus();
+    unlockButton.addEventListener('click', async () => {
+      if (!currentOrder) return;
+      unlockButton.disabled = true;
+      unlockButton.innerHTML = 'Відкриваємо комірку… <span>⏳</span>';
+
+      const { data, error } = await window.sb.rpc('request_locker_unlock', {
+        p_order_id: currentOrder.id,
+        p_pin: currentOrder.pickup_pin
+      });
+
+      if (error || !data?.ok) {
+        alert(data?.error || error?.message || 'Не вдалося відкрити комірку');
+        unlockButton.disabled = false;
+        unlockButton.innerHTML = 'Відкрити комірку <span>🔓</span>';
+        return;
+      }
+
+      title.textContent = `Комірку #${data.locker_id} відкрито!`;
+      message.textContent = 'Забери своє замовлення та щільно зачини дверцята.';
+      unlockButton.hidden = true;
+    });
+
+    loadOrder();
   </script>
 </body>
 </html>
