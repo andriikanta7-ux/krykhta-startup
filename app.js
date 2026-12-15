@@ -11,28 +11,185 @@ const defaultProducts = [
 
 let products = JSON.parse(localStorage.getItem('krykhtaProducts') || 'null') || defaultProducts;
 let cart = [];
-
-const inventory = [
-  { name: 'Круасан мигдалевий', place: 'Демо-локація', stock: 3, emoji: '🥐', color: '#f1d5bb' },
-  { name: 'Комбуча малина', place: 'Демо-локація', stock: 4, emoji: '🧃', color: '#ead3d2' },
-  { name: 'Боул із фалафелем', place: 'Демо-локація', stock: 5, emoji: '🥗', color: '#d5e2cf' }
-];
-
-const locations = [
-  { name: 'Демо-крамниця 1', detail: 'Тестова локація', status: 'Демо', icon: '⌖' },
-  { name: 'Демо-крамниця 2', detail: 'Тестова локація', status: 'Демо', icon: '⌖' },
-  { name: 'Демо-крамниця 3', detail: 'Тестова локація', status: 'Демо', icon: '⌖' }
-];
-
-const orders = [
-  ['#KR-2084', 'Демо-клієнт', 'Демо-крамниця', '₴ 214', 'Демо', ''],
-  ['#KR-2083', 'Демо-клієнт', 'Демо-крамниця', '₴ 89', 'Демо', 'c2'],
-  ['#KR-2082', 'Демо-клієнт', 'Демо-крамниця', '₴ 149', 'Демо', 'c3']
-];
+let currentUser = null;
+let liveLockers = [];
+let liveOrders = [];
 
 const grid = document.querySelector('#productGrid');
 let activeCategory = 'all';
 
+// ==========================================
+// 1. SUPABASE AUTH & ACTIVE LOCKER UI
+// ==========================================
+function mountAuthUI() {
+  const style = document.createElement('style');
+  style.textContent = `
+    .sb-auth-bar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 10px; padding: 10px 20px; background: #fffefa; border-bottom: 1px solid #e9e7df;
+      font-size: 13px; color: #2b3028;
+    }
+    .sb-auth-pill { display: flex; align-items: center; gap: 10px; }
+    .sb-btn {
+      padding: 7px 14px; border-radius: 999px; border: 1px solid #d5d2c7;
+      background: #fff; color: #2b3028; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .sb-btn-primary { background: #4f6d46; color: #fff; border-color: #4f6d46; }
+    .sb-active-order {
+      display: flex; align-items: center; gap: 10px; padding: 6px 12px;
+      border-radius: 8px; background: #e7efdf; color: #2b3028; font-weight: 500;
+    }
+    .sb-active-order a { color: #36522e; font-weight: 700; text-decoration: underline; }
+    .sb-modal-backdrop {
+      position: fixed; inset: 0; background: rgba(28, 30, 25, 0.45);
+      display: none; place-items: center; z-index: 9999; padding: 16px;
+    }
+    .sb-modal-backdrop.open { display: grid; }
+    .sb-modal-card {
+      width: min(100%, 380px); padding: 28px; border-radius: 14px;
+      background: #fffefa; border: 1px solid #e9e7df;
+    }
+    .sb-modal-card h3 { margin: 0 0 6px; font-size: 20px; }
+    .sb-modal-card p { margin: 0 0 16px; font-size: 13px; color: #7a7b72; }
+    .sb-field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; font-size: 12px; }
+    .sb-field input {
+      padding: 10px 12px; border: 1px solid #dcd9ce; border-radius: 8px; font-size: 14px;
+    }
+    .sb-tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+  `;
+  document.head.appendChild(style);
+
+  const bar = document.createElement('div');
+  bar.className = 'sb-auth-bar';
+  bar.id = 'sbAuthBar';
+  bar.innerHTML = `
+    <div class="sb-auth-pill" id="sbUserStatus">Завантаження профілю…</div>
+    <div class="sb-auth-pill" id="sbActiveOrderSlot"></div>
+    <div class="sb-auth-pill" id="sbAuthActions"></div>
+  `;
+  document.body.prepend(bar);
+
+  const authModal = document.createElement('div');
+  authModal.className = 'sb-modal-backdrop';
+  authModal.id = 'sbAuthModal';
+  authModal.innerHTML = `
+    <div class="sb-modal-card">
+      <div class="sb-tabs">
+        <button type="button" class="sb-btn sb-btn-primary" id="tabLogin">Вхід</button>
+        <button type="button" class="sb-btn" id="tabSignup">Реєстрація</button>
+        <button type="button" class="sb-btn" id="closeAuthModal" style="margin-left:auto">✕</button>
+      </div>
+      <h3 id="authModalTitle">Вхід у Крихту</h3>
+      <p id="authModalSub">Увійди, щоб оформити замовлення та відкрити комірку.</p>
+      <form id="sbAuthForm">
+        <div class="sb-field" id="nameFieldWrap" hidden>
+          <label>Ім’я</label>
+          <input type="text" name="full_name" placeholder="Олена Коваленко">
+        </div>
+        <div class="sb-field">
+          <label>Email</label>
+          <input type="email" name="email" required placeholder="you@example.com">
+        </div>
+        <div class="sb-field">
+          <label>Пароль (мін. 6 символів)</label>
+          <input type="password" name="password" required minlength="6" placeholder="••••••">
+        </div>
+        <button type="submit" class="sb-btn sb-btn-primary" style="width:100%;padding:11px" id="authSubmitBtn">
+          Увійти
+        </button>
+      </form>
+    </div>
+  `;
+  document.body.appendChild(authModal);
+
+  let mode = 'login';
+  const tabLogin = document.querySelector('#tabLogin');
+  const tabSignup = document.querySelector('#tabSignup');
+  const nameFieldWrap = document.querySelector('#nameFieldWrap');
+  const authModalTitle = document.querySelector('#authModalTitle');
+  const authSubmitBtn = document.querySelector('#authSubmitBtn');
+
+  function setAuthMode(nextMode) {
+    mode = nextMode;
+    tabLogin.classList.toggle('sb-btn-primary', mode === 'login');
+    tabSignup.classList.toggle('sb-btn-primary', mode === 'signup');
+    nameFieldWrap.hidden = mode === 'login';
+    authModalTitle.textContent = mode === 'login' ? 'Вхід у Крихту' : 'Новий акаунт';
+    authSubmitBtn.textContent = mode === 'login' ? 'Увійти' : 'Зареєструватися';
+  }
+
+  tabLogin.addEventListener('click', () => setAuthMode('login'));
+  tabSignup.addEventListener('click', () => setAuthMode('signup'));
+  document.querySelector('#closeAuthModal').addEventListener('click', () => authModal.classList.remove('open'));
+  authModal.addEventListener('click', e => {
+    if (e.target === authModal) authModal.classList.remove('open');
+  });
+
+  document.querySelector('#sbAuthForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    if (!window.sb) return showToast('Supabase не підключено');
+
+    const fd = new FormData(e.currentTarget);
+    const email = String(fd.get('email')).trim();
+    const password = String(fd.get('password'));
+    const fullName = String(fd.get('full_name') || '').trim();
+
+    authSubmitBtn.disabled = true;
+    try {
+      if (mode === 'signup') {
+        const { data, error } = await window.sb.auth.signUp({
+          email,
+          password,
+          options: { data: { full_name: fullName } }
+        });
+        if (error) throw error;
+        if (!data.session) {
+          showToast('Перевір пошту або вимкни Confirm email у Supabase Auth');
+        } else {
+          showToast('Акаунт створено!');
+          authModal.classList.remove('open');
+        }
+      } else {
+        const { error } = await window.sb.auth.signInWithPassword({ email, password });
+        if (error) throw error;
+        showToast('Вітаємо в Крихті!');
+        authModal.classList.remove('open');
+      }
+    } catch (err) {
+      showToast(err.message || 'Помилка авторизації');
+    } finally {
+      authSubmitBtn.disabled = false;
+    }
+  });
+}
+
+function openAuthModal() {
+  document.querySelector('#sbAuthModal')?.classList.add('open');
+}
+
+function renderAuthBar() {
+  const statusEl = document.querySelector('#sbUserStatus');
+  const actionsEl = document.querySelector('#sbAuthActions');
+  if (!statusEl || !actionsEl) return;
+
+  if (currentUser) {
+    const label = currentUser.user_metadata?.full_name || currentUser.email;
+    statusEl.innerHTML = `👤 <b>${label}</b>`;
+    actionsEl.innerHTML = `<button type="button" class="sb-btn" id="sbLogoutBtn">Вийти</button>`;
+    document.querySelector('#sbLogoutBtn').addEventListener('click', async () => {
+      await window.sb.auth.signOut();
+      showToast('Ви вийшли з акаунту');
+    });
+  } else {
+    statusEl.textContent = 'Гість · увійди для замовлення в комірку';
+    actionsEl.innerHTML = `<button type="button" class="sb-btn sb-btn-primary" id="sbOpenLoginBtn">Увійти / Реєстрація</button>`;
+    document.querySelector('#sbOpenLoginBtn').addEventListener('click', openAuthModal);
+  }
+}
+
+// ==========================================
+// 2. PRODUCTS, DASHBOARD & LOCKERS
+// ==========================================
 function renderProducts() {
   const shown = activeCategory === 'all'
     ? products
@@ -70,31 +227,57 @@ function renderProducts() {
 }
 
 function renderDashboard() {
-  document.querySelector('#lowStockList').innerHTML = inventory.map(item => `
+  const lowStock = [...products]
+    .sort((a, b) => (a.stock ?? 0) - (b.stock ?? 0))
+    .slice(0, 4);
+
+  document.querySelector('#lowStockList').innerHTML = lowStock.map(item => `
     <div class="stock-item">
       <span class="stock-thumb" style="background:${item.color}">${item.emoji}</span>
-      <div class="stock-copy"><b>${item.name}</b><span>${item.place}</span></div>
-      <div class="stock-count">${item.stock} шт.<small>залишилось</small></div>
+      <div class="stock-copy"><b>${item.name}</b><span>Комірка #1</span></div>
+      <div class="stock-count">${item.stock ?? '—'} шт.<small>залишилось</small></div>
     </div>
   `).join('');
 
-  document.querySelector('#locationList').innerHTML = locations.map(item => `
-    <div class="location-row">
-      <span class="location-ico">${item.icon}</span>
-      <div class="location-copy"><b>${item.name}</b><span>${item.detail}</span></div>
-      <span class="location-status"><i></i>${item.status}</span>
-    </div>
-  `).join('');
+  if (liveLockers.length) {
+    document.querySelector('#locationList').innerHTML = liveLockers.map(locker => {
+      const stateText = !locker.is_active
+        ? 'Неактивна (очікує підключення)'
+        : `${locker.occupancy_status === 'free' ? 'Вільна' : 'Зайнята'} · двері ${locker.door_state === 'open' ? 'відчинені' : 'зачинені'}`;
+      const badgeText = !locker.is_active ? 'Резерв' : (locker.occupancy_status === 'free' ? 'Вільна' : 'Зайнята');
+      return `
+        <div class="location-row">
+          <span class="location-ico">${locker.is_active ? '▣' : '▢'}</span>
+          <div class="location-copy"><b>${locker.label}</b><span>${stateText}</span></div>
+          <span class="location-status"><i></i>${badgeText}</span>
+        </div>
+      `;
+    }).join('');
+  } else {
+    document.querySelector('#locationList').innerHTML = `
+      <div class="location-row">
+        <span class="location-ico">⌖</span>
+        <div class="location-copy"><b>Комірки 1–4</b><span>Увійди в акаунт, щоб бачити живий статус</span></div>
+        <span class="location-status"><i></i>Auth</span>
+      </div>
+    `;
+  }
 
-  document.querySelector('#orderRows').innerHTML = orders.map(order => `
-    <tr>
-      <td>${order[0]}</td>
-      <td><span class="order-client"><i class="client-dot ${order[5] || ''}">${order[1][0]}</i>${order[1]}</span></td>
-      <td>${order[2]}</td>
-      <td><b>${order[3]}</b></td>
-      <td><span class="status-tag">${order[4]}</span></td>
-    </tr>
-  `).join('');
+  if (liveOrders.length) {
+    document.querySelector('#orderRows').innerHTML = liveOrders.map(order => `
+      <tr>
+        <td>${order.order_code}</td>
+        <td><span class="order-client"><i class="client-dot">К</i>Клієнт</span></td>
+        <td>Комірка #${order.locker_id ?? '—'}</td>
+        <td><b>₴ ${order.amount_minor != null ? (order.amount_minor / 100).toFixed(0) : '0'}</b></td>
+        <td><span class="status-tag">${order.status}</span></td>
+      </tr>
+    `).join('');
+  } else {
+    document.querySelector('#orderRows').innerHTML = `
+      <tr><td colspan="5" style="text-align:center;color:#85867d">Замовлень ще немає</td></tr>
+    `;
+  }
 }
 
 function showToast(message) {
@@ -102,27 +285,71 @@ function showToast(message) {
   toast.textContent = message;
   toast.classList.add('show');
   clearTimeout(showToast.timer);
-  showToast.timer = setTimeout(() => toast.classList.remove('show'), 2400);
+  showToast.timer = setTimeout(() => toast.classList.remove('show'), 2600);
 }
 
-renderProducts();
-renderDashboard();
-renderCart();
-loadProductsFromDatabase();
-
 async function loadProductsFromDatabase() {
-  try {
-    const response = await fetch('/api/products');
-    if (!response.ok) return;
+  if (!window.sb) return;
+  const { data, error } = await window.sb
+    .from('products')
+    .select('*')
+    .eq('active', true)
+    .order('id');
 
-    products = await response.json();
-    localStorage.setItem('krykhtaProducts', JSON.stringify(products));
-    renderProducts();
-  } catch {
-    // Якщо сервер ще не запущений, показуємо демо-товари.
+  if (error || !data?.length) return;
+
+  products = data.map(row => ({
+    id: row.id,
+    name: row.name,
+    brand: row.brand,
+    price: row.price_minor / 100,
+    detail: row.detail,
+    category: row.category,
+    emoji: row.emoji,
+    color: row.color,
+    badge: row.badge,
+    stock: row.stock
+  }));
+
+  localStorage.setItem('krykhtaProducts', JSON.stringify(products));
+  renderProducts();
+  renderDashboard();
+}
+
+async function loadLiveLockersAndOrders() {
+  const activeSlot = document.querySelector('#sbActiveOrderSlot');
+  if (!window.sb || !currentUser) {
+    liveLockers = [];
+    liveOrders = [];
+    if (activeSlot) activeSlot.innerHTML = '';
+    renderDashboard();
+    return;
+  }
+
+  const [{ data: lockersData }, { data: ordersData }] = await Promise.all([
+    window.sb.from('lockers').select('*').order('id'),
+    window.sb
+      .from('orders')
+      .select('id, order_code, locker_id, pickup_pin, status, amount_minor, created_at')
+      .order('created_at', { ascending: false })
+      .limit(15)
+  ]);
+
+  liveLockers = lockersData || [];
+  liveOrders = ordersData || [];
+  renderDashboard();
+
+  const readyOrder = liveOrders.find(o => o.status === 'ready');
+  if (activeSlot) {
+    activeSlot.innerHTML = readyOrder
+      ? `<div class="sb-active-order">🔓 Комірка #${readyOrder.locker_id} готова · PIN <b>${readyOrder.pickup_pin}</b> · <a href="payment-result.html?order_id=${readyOrder.id}">Відкрити</a></div>`
+      : '';
   }
 }
 
+// ==========================================
+// 3. NAVIGATION, FILTERS & CART
+// ==========================================
 document.querySelectorAll('.nav-link[data-view]').forEach(button => {
   button.addEventListener('click', () => {
     document.querySelectorAll('.nav-link').forEach(link => {
@@ -150,7 +377,9 @@ document.querySelector('#moreButton').addEventListener('click', () => {
 });
 
 document.querySelector('#inventoryButton').addEventListener('click', () => {
-  showToast('Залишки товарів показані у демо-режимі');
+  loadProductsFromDatabase();
+  loadLiveLockersAndOrders();
+  showToast('Дані оновлено з Supabase');
 });
 
 function addToCart(name) {
@@ -225,9 +454,24 @@ document.querySelector('#cartButton').addEventListener('click', () => toggleCart
 document.querySelector('#closeCart').addEventListener('click', () => toggleCart(false));
 document.querySelector('#cartBackdrop').addEventListener('click', () => toggleCart(false));
 
+// ==========================================
+// 4. SUPABASE DEMO CHECKOUT (ASSIGNS LOCKER #1)
+// ==========================================
 document.querySelector('#checkoutButton').addEventListener('click', async event => {
   if (!cart.length) {
     showToast('Спочатку додай товари до кошика');
+    return;
+  }
+
+  if (!window.sb) {
+    showToast('Supabase клієнт не завантажився');
+    return;
+  }
+
+  if (!currentUser) {
+    toggleCart(false);
+    openAuthModal();
+    showToast('Увійди або зареєструйся, щоб забронювати комірку');
     return;
   }
 
@@ -237,95 +481,121 @@ document.querySelector('#checkoutButton').addEventListener('click', async event 
   button.querySelector('span').textContent = '…';
 
   try {
-    if (location.protocol === 'file:') {
-      throw new Error('Запусти сайт через Python-сервер і відкрий http://127.0.0.1:8000/index.html');
-    }
-
-    const response = await fetch('/api/checkout', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        items: cart.map(item => ({ id: item.id, quantity: item.quantity }))
-      })
+    const { data, error } = await window.sb.rpc('create_demo_order', {
+      p_items: cart.map(item => ({ id: item.id, quantity: item.quantity }))
     });
 
-    const contentType = response.headers.get('content-type') || '';
-    if (!contentType.includes('application/json')) {
-      throw new Error('Відкрий сайт через Python-сервер: http://127.0.0.1:8000/index.html');
-    }
+    if (error) throw new Error(error.message);
+    if (!data?.ok) throw new Error(data?.error || 'Не вдалося створити замовлення');
 
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || 'Не вдалося створити оплату');
-
-    const paymentUrl = new URL(result.pageUrl);
-    if (paymentUrl.protocol !== 'https:') {
-      throw new Error('Сервер повернув некоректне посилання на оплату');
-    }
-    window.location.assign(paymentUrl.href);
+    cart = [];
+    renderCart();
+    window.location.assign(`payment-result.html?order_id=${encodeURIComponent(data.order_id)}`);
   } catch (error) {
-    showToast(error.message || 'Не вдалося підключитися до сервера');
+    showToast(error.message || 'Помилка оформлення замовлення');
     button.disabled = false;
     button.classList.remove('loading');
     button.querySelector('span').textContent = '↗';
   }
 });
 
-document.querySelector('#dismissDemo').addEventListener('click', () => {
-  document.querySelector('.demo-banner').remove();
+document.querySelector('#dismissDemo')?.addEventListener('click', () => {
+  document.querySelector('.demo-banner')?.remove();
 });
 
+// ==========================================
+// 5. ADD PRODUCT MODAL (STAFF)
+// ==========================================
 const modal = document.querySelector('#modal');
 
-document.querySelector('#addProductButton').addEventListener('click', () => {
+document.querySelector('#addProductButton')?.addEventListener('click', () => {
   modal.classList.add('open');
 });
 
-document.querySelector('#closeModal').addEventListener('click', () => {
+document.querySelector('#closeModal')?.addEventListener('click', () => {
   modal.classList.remove('open');
 });
 
-modal.addEventListener('click', event => {
+modal?.addEventListener('click', event => {
   if (event.target === modal) modal.classList.remove('open');
 });
 
-document.querySelector('#productForm').addEventListener('submit', event => {
+document.querySelector('#productForm')?.addEventListener('submit', async event => {
   event.preventDefault();
+  if (!window.sb) return;
 
   const form = event.currentTarget;
   const data = new FormData(form);
+  const price = Number(data.get('price'));
+  const stock = Number(data.get('stock'));
 
-  const product = {
-    name: data.get('name'),
-    price: Number(data.get('price')),
-    category: data.get('category'),
-    emoji: '🍴',
-    color: '#e4e5d7',
-    badge: 'Нова позиція',
-    brand: 'Наша крамниця',
-    detail: `Залишок · ${data.get('stock')} шт.`,
-    stock: Number(data.get('stock'))
-  };
-
-  fetch('/api/products', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(product)
-  })
-    .then(async response => {
-      if (!response.ok) throw new Error('База даних зараз недоступна');
-
-      products.unshift(await response.json());
-      localStorage.setItem('krykhtaProducts', JSON.stringify(products));
-      activeCategory = 'all';
-
-      document.querySelectorAll('.filter').forEach((filter, index) => {
-        filter.classList.toggle('active', index === 0);
-      });
-
-      renderProducts();
-      modal.classList.remove('open');
-      form.reset();
-      showToast('Товар збережено у базі даних');
+  const { data: inserted, error } = await window.sb
+    .from('products')
+    .insert({
+      name: String(data.get('name')).trim(),
+      price_minor: Math.round(price * 100),
+      category: String(data.get('category')),
+      emoji: '🍴',
+      color: '#e4e5d7',
+      badge: 'Нова позиція',
+      brand: 'Наша крамниця',
+      detail: `Залишок · ${stock} шт.`,
+      stock,
+      active: true
     })
-    .catch(error => showToast(error.message));
+    .select()
+    .single();
+
+  if (error) {
+    showToast(error.message || 'Не вдалося зберегти товар (потрібна роль staff)');
+    return;
+  }
+
+  products.unshift({
+    id: inserted.id,
+    name: inserted.name,
+    brand: inserted.brand,
+    price: inserted.price_minor / 100,
+    detail: inserted.detail,
+    category: inserted.category,
+    emoji: inserted.emoji,
+    color: inserted.color,
+    badge: inserted.badge,
+    stock: inserted.stock
+  });
+
+  localStorage.setItem('krykhtaProducts', JSON.stringify(products));
+  activeCategory = 'all';
+  document.querySelectorAll('.filter').forEach((filter, index) => {
+    filter.classList.toggle('active', index === 0);
+  });
+
+  renderProducts();
+  renderDashboard();
+  modal.classList.remove('open');
+  form.reset();
+  showToast('Товар збережено у Supabase');
 });
+
+// ==========================================
+// 6. INITIALIZE APP & AUTH LISTENER
+// ==========================================
+mountAuthUI();
+renderProducts();
+renderDashboard();
+renderCart();
+
+if (window.sb) {
+  window.sb.auth.getSession().then(({ data: { session } }) => {
+    currentUser = session?.user ?? null;
+    renderAuthBar();
+    loadProductsFromDatabase();
+    loadLiveLockersAndOrders();
+  });
+
+  window.sb.auth.onAuthStateChange((_event, session) => {
+    currentUser = session?.user ?? null;
+    renderAuthBar();
+    loadLiveLockersAndOrders();
+  });
+}
