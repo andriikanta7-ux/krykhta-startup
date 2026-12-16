@@ -1,18 +1,8 @@
-const seedProducts = [
-  { id: 1, name: 'Гранола «Ранок»', brand: 'Добра каша', price: 89, detail: 'З журавлиною · 250 г', category: 'snacks', emoji: '🥣', color: '#e9ddc5', badge: 'Хіт продажу', stock: 18 },
-  { id: 2, name: 'Матча-лимонад', brand: 'Крапка', price: 75, detail: 'Освіжає і бадьорить · 330 мл', category: 'drinks', emoji: '🍵', color: '#dce5d1', badge: 'Новинка', stock: 11 },
-  { id: 3, name: 'Круасан мигдалевий', brand: 'Пекарня 14', price: 68, detail: 'Свіжий сьогодні · 95 г', category: 'snacks', emoji: '🥐', color: '#f1d5bb', badge: 'Щойно спечений', stock: 3 },
-  { id: 4, name: 'Боул із фалафелем', brand: 'Зелена миска', price: 149, detail: 'Обід без компромісів · 320 г', category: 'meals', emoji: '🥗', color: '#d5e2cf', badge: 'Веганське', stock: 5 },
-  { id: 5, name: 'Комбуча малина', brand: 'Бульбашка', price: 82, detail: 'Ферментований чай · 330 мл', category: 'drinks', emoji: '🧃', color: '#ead3d2', badge: 'Локальний бренд', stock: 4 },
-  { id: 6, name: 'Печиво з тахіні', brand: 'Трохи тіста', price: 54, detail: 'Без зайвого цукру · 2 шт.', category: 'snacks', emoji: '🍪', color: '#e9dfc7', badge: 'Улюблене', stock: 22 },
-  { id: 7, name: 'Паста песто', brand: 'Обід вдома', price: 135, detail: 'Готовий обід · 280 г', category: 'meals', emoji: '🍝', color: '#d7dfcd', badge: 'Готовий обід', stock: 13 },
-  { id: 8, name: 'Какао з вівсяним', brand: 'Теплий день', price: 69, detail: 'Вівсяне молоко · 250 мл', category: 'drinks', emoji: '☕', color: '#e9d4bf', badge: 'Зігріває', stock: 9 }
-];
-
-const savedProducts = JSON.parse(localStorage.getItem('krykhtaProducts') || 'null');
-let products = savedProducts || seedProducts;
-
+let products = [];
 let transactions = [];
+let currentUser = null;
+let isStaff = false;
+let realtimeChannel = null;
 
 const categoryNames = {
   snacks: 'Перекуси',
@@ -20,12 +10,24 @@ const categoryNames = {
   meals: 'Готові страви'
 };
 
+const categoryStyle = {
+  snacks: { emoji: '🥐', color: '#e9ddc5' },
+  drinks: { emoji: '🍵', color: '#dce5d1' },
+  meals: { emoji: '🥗', color: '#d5e2cf' }
+};
+
 function showAdminToast(message) {
   const toast = document.querySelector('#adminToast');
+  if (!toast) return;
   toast.textContent = message;
   toast.classList.add('show');
   clearTimeout(showAdminToast.timer);
-  showAdminToast.timer = setTimeout(() => toast.classList.remove('show'), 2400);
+  showAdminToast.timer = setTimeout(() => toast.classList.remove('show'), 2800);
+}
+
+function setStatusBadge(text) {
+  const el = document.querySelector('.demo-status');
+  if (el) el.innerHTML = `<i></i> ${text}`;
 }
 
 function openTab(tabName) {
@@ -44,10 +46,208 @@ function openTab(tabName) {
     catalog: 'Каталог'
   };
 
-  document.querySelector('#breadcrumbCurrent').textContent = labels[tabName];
+  document.querySelector('#breadcrumbCurrent').textContent = labels[tabName] || 'Фінанси';
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
+// ==========================================
+// 1. LOAD REAL DATA FROM SUPABASE
+// ==========================================
+async function checkStaffRole() {
+  if (!window.sb || !currentUser) {
+    isStaff = false;
+    setStatusBadge('Увійди на вітрині');
+    return;
+  }
+
+  const { data } = await window.sb
+    .from('profiles')
+    .select('role')
+    .eq('id', currentUser.id)
+    .maybeSingle();
+
+  isStaff = data?.role === 'admin' || data?.role === 'staff';
+  setStatusBadge(isStaff ? 'Supabase · Наживо (Admin)' : 'Supabase · Тільки перегляд');
+}
+
+async function loadProductsFromDatabase() {
+  if (!window.sb) return;
+  const { data, error } = await window.sb
+    .from('products')
+    .select('*')
+    .order('id', { ascending: true });
+
+  if (error) {
+    showAdminToast(`Помилка завантаження каталогу: ${error.message}`);
+    return;
+  }
+
+  products = (data || []).map(row => ({
+    id: row.id,
+    name: row.name,
+    brand: row.brand || 'Наша крамниця',
+    price: Number(row.price_minor || 0) / 100,
+    detail: row.detail || '',
+    category: row.category || 'snacks',
+    emoji: row.emoji || '🍴',
+    color: row.color || '#e4e5d7',
+    badge: row.badge || 'Новинка',
+    stock: Number(row.stock || 0),
+    active: row.active
+  }));
+
+  localStorage.setItem('krykhtaProducts', JSON.stringify(products));
+  renderCatalog();
+  renderRestock();
+}
+
+async function loadTransactionsFromDatabase() {
+  if (!window.sb || !currentUser) {
+    transactions = [];
+    renderFinance();
+    renderTransactions();
+    return;
+  }
+
+  const { data, error } = await window.sb
+    .from('orders')
+    .select('id, order_code, locker_id, items_summary, amount_minor, status, payment_status, paid_at, created_at')
+    .order('created_at', { ascending: false })
+    .limit(200);
+
+  if (error) {
+    showAdminToast(`Помилка завантаження замовлень: ${error.message}`);
+    return;
+  }
+
+  transactions = (data || []).map(row => ({
+    id: row.order_code || row.id.slice(0, 8),
+    orderId: row.id,
+    description: row.items_summary
+      ? `${row.items_summary} · Комірка #${row.locker_id ?? '—'}`
+      : `Замовлення · Комірка #${row.locker_id ?? '—'}`,
+    date: row.paid_at || row.created_at,
+    type: 'sale',
+    amount: Number(row.amount_minor || 0) / 100,
+    status: row.payment_status || 'paid',
+    orderStatus: row.status
+  }));
+
+  renderFinance();
+  renderTransactions();
+}
+
+// ==========================================
+// 2. RENDER FINANCE + 7-DAY LIVE CHART
+// ==========================================
+function renderFinance() {
+  const now = new Date();
+  const sevenDaysAgo = new Date(now);
+  sevenDaysAgo.setHours(0, 0, 0, 0);
+  sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 6);
+
+  const paidWeek = transactions.filter(item => {
+    const d = new Date(item.date);
+    return item.status === 'paid' && !Number.isNaN(d.getTime()) && d >= sevenDaysAgo;
+  });
+
+  const revenue = paidWeek.reduce((sum, item) => sum + item.amount, 0);
+  const count = paidWeek.length;
+  const average = count ? Math.round(revenue / count) : 0;
+
+  document.querySelector('#financeRevenue').textContent = `₴ ${Math.round(revenue).toLocaleString('uk-UA')}`;
+  document.querySelector('#financeTransactions').textContent = String(count);
+  document.querySelector('#financeAverage').textContent = `₴ ${average.toLocaleString('uk-UA')}`;
+
+  renderFinanceChart(paidWeek, sevenDaysAgo);
+
+  const recentPaid = transactions.filter(item => item.status === 'paid').slice(0, 5);
+  const recentContainer = document.querySelector('#recentPayments');
+  if (!recentPaid.length) {
+    recentContainer.innerHTML = `<p class="empty-table">${currentUser ? 'Оплачених замовлень поки немає.' : 'Увійди в акаунт на вітрині, щоб бачити оплати.'}</p>`;
+    return;
+  }
+
+  recentContainer.innerHTML = recentPaid.map(item => {
+    const parsedDate = new Date(item.date);
+    const displayDate = Number.isNaN(parsedDate.getTime())
+      ? ''
+      : parsedDate.toLocaleString('uk-UA', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    return `
+      <div class="recent-item" style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid #efeee8;">
+        <div>
+          <b>${item.id}</b>
+          <div style="font-size:12px;color:#7a7b72;margin-top:2px;">${item.description}</div>
+        </div>
+        <div style="text-align:right;white-space:nowrap;">
+          <b style="color:#4f6d46;">+ ₴ ${Math.round(item.amount).toLocaleString('uk-UA')}</b>
+          <div style="font-size:11px;color:#8e8f86;margin-top:2px;">${displayDate}</div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function renderFinanceChart(paidWeek, startDate) {
+  const chartHeading = document.querySelector('.finance-chart-panel .panel-heading h2');
+  const chartSub = document.querySelector('.finance-chart-panel .panel-heading p');
+  if (chartHeading) chartHeading.textContent = 'Динаміка виторгу';
+  if (chartSub) chartSub.textContent = 'Живі дані з Supabase за останні 7 днів';
+
+  const dayNames = ['Нд', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
+  const buckets = [];
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(startDate);
+    d.setDate(startDate.getDate() + i);
+    buckets.push({
+      key: d.toISOString().slice(0, 10),
+      label: dayNames[d.getDay()],
+      total: 0
+    });
+  }
+
+  paidWeek.forEach(item => {
+    const key = new Date(item.date).toISOString().slice(0, 10);
+    const bucket = buckets.find(b => b.key === key);
+    if (bucket) bucket.total += item.amount;
+  });
+
+  const maxVal = Math.max(...buckets.map(b => b.total), 100);
+  const niceMax = Math.ceil(maxVal / 100) * 100;
+
+  const yEl = document.querySelector('.finance-chart .chart-y');
+  if (yEl) {
+    yEl.innerHTML = [1, 2 / 3, 1 / 3, 0]
+      .map(ratio => `<span>₴ ${Math.round(niceMax * ratio).toLocaleString('uk-UA')}</span>`)
+      .join('');
+  }
+
+  const xEl = document.querySelector('.finance-chart .chart-x');
+  if (xEl) {
+    xEl.innerHTML = buckets.map(b => `<span>${b.label}</span>`).join('');
+  }
+
+  const points = buckets.map((b, i) => {
+    const x = Math.round((i / 6) * 700);
+    const y = Math.round(195 - (b.total / niceMax) * 175);
+    return `${x},${y}`;
+  });
+
+  const linePath = `M${points.join(' L')}`;
+  const areaPath = `${linePath} L700,210 L0,210 Z`;
+
+  const svg = document.querySelector('.finance-chart svg');
+  if (svg) {
+    const fillPath = svg.querySelector('path[fill]');
+    const strokePath = svg.querySelector('.finance-line');
+    if (fillPath) fillPath.setAttribute('d', areaPath);
+    if (strokePath) strokePath.setAttribute('d', linePath);
+  }
+}
+
+// ==========================================
+// 3. RENDER TRANSACTIONS, CATALOG & RESTOCK
+// ==========================================
 function renderTransactions() {
   const search = document.querySelector('#transactionSearch').value.toLowerCase();
   const type = document.querySelector('#transactionFilter').value;
@@ -60,11 +260,9 @@ function renderTransactions() {
   const statusNames = {
     paid: 'Оплачено',
     pending: 'Очікує оплати',
-    processing: 'Обробляється',
-    failed: 'Не оплачено',
-    expired: 'Час оплати минув',
-    refunded: 'Повернено',
-    payment_error: 'Не вдалося створити оплату'
+    unpaid: 'Не оплачено',
+    failed: 'Помилка оплати',
+    refunded: 'Повернено'
   };
 
   document.querySelector('#transactionRows').innerHTML = filtered.map(item => {
@@ -73,31 +271,18 @@ function renderTransactions() {
       ? item.date
       : parsedDate.toLocaleString('uk-UA');
     return `
-    <tr>
-      <td><b>${item.id}</b></td>
-      <td>${item.description}</td>
-      <td>${displayDate}</td>
-      <td><span class="type-pill ${item.type}">${item.type === 'sale' ? 'Продаж' : 'Витрата'}</span></td>
-      <td class="${item.amount < 0 ? 'negative-amount' : 'positive-amount'}">
-        ${item.amount > 0 ? '+' : '−'} ₴ ${Math.abs(item.amount).toLocaleString('uk-UA')}
-      </td>
-      <td><span class="status-tag">${statusNames[item.status] || item.status}</span></td>
-    </tr>
-  `;
+      <tr>
+        <td><b>${item.id}</b></td>
+        <td>${item.description}</td>
+        <td>${displayDate}</td>
+        <td><span class="type-pill ${item.type}">${item.type === 'sale' ? 'Продаж' : 'Витрата'}</span></td>
+        <td class="${item.amount < 0 ? 'negative-amount' : 'positive-amount'}">
+          ${item.amount >= 0 ? '+' : '−'} ₴ ${Math.abs(Math.round(item.amount)).toLocaleString('uk-UA')}
+        </td>
+        <td><span class="status-tag">${statusNames[item.status] || item.status}</span></td>
+      </tr>
+    `;
   }).join('') || '<tr><td colspan="6" class="empty-table">Замовлень поки немає.</td></tr>';
-}
-
-async function loadTransactionsFromDatabase() {
-  try {
-    const response = await fetch('/api/admin/transactions');
-    if (!response.ok) return;
-
-    const savedTransactions = await response.json();
-    transactions = savedTransactions;
-    renderTransactions();
-  } catch {
-    // Якщо сервер недоступний, таблиця лишається порожньою.
-  }
 }
 
 function renderCatalog() {
@@ -122,7 +307,7 @@ function renderCatalog() {
       <td>${Number(item.stock || 0)} шт.</td>
       <td>
         <span class="status-tag ${Number(item.stock || 0) < 5 ? 'low' : ''}">
-          ${Number(item.stock || 0) < 5 ? 'Мало' : 'Активний'}
+          ${Number(item.stock || 0) === 0 ? 'Немає' : Number(item.stock || 0) < 5 ? 'Мало' : 'Активний'}
         </span>
       </td>
     </tr>
@@ -140,7 +325,7 @@ function renderRestock() {
 
   document.querySelector('#restockGrid').innerHTML = lowStockProducts.map(item => {
     const stock = Number(item.stock || 0);
-    const percentage = Math.min(100, Math.round((stock / Math.max(stock, 10)) * 100));
+    const percentage = Math.min(100, Math.round((stock / 10) * 100));
 
     return `
       <article class="restock-card">
@@ -162,62 +347,50 @@ function renderRestock() {
 
   document.querySelectorAll('[data-restock-id]').forEach(button => {
     button.addEventListener('click', async () => {
-      button.disabled = true;
-      try {
-        const response = await fetch(`/api/products/${button.dataset.restockId}/restock`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ quantity: 10 })
-        });
-        const result = await response.json();
-        if (!response.ok) throw new Error(result.error || 'Не вдалося оновити залишок');
-
-        products = products.map(product => product.id === result.id ? result : product);
-        localStorage.setItem('krykhtaProducts', JSON.stringify(products));
-        renderCatalog();
-        renderRestock();
-        showAdminToast(`Залишок «${result.name}» збільшено на 10 шт.`);
-      } catch (error) {
-        button.disabled = false;
-        showAdminToast(error.message || 'Сервер недоступний');
+      if (!isStaff) {
+        showAdminToast('Потрібна роль admin/staff у Supabase (таблиця profiles)');
+        return;
       }
+
+      const id = Number(button.dataset.restockId);
+      const target = products.find(p => p.id === id);
+      if (!target) return;
+
+      button.disabled = true;
+      const nextStock = Number(target.stock || 0) + 10;
+
+      const { error } = await window.sb
+        .from('products')
+        .update({ stock: nextStock })
+        .eq('id', id);
+
+      if (error) {
+        showAdminToast(`Помилка оновлення: ${error.message}`);
+        button.disabled = false;
+        return;
+      }
+
+      showAdminToast(`Залишок «${target.name}» оновлено до ${nextStock} шт.`);
+      await loadProductsFromDatabase();
     });
   });
 }
 
-function formatMoney(amount) {
-  return `₴ ${Number(amount || 0).toLocaleString('uk-UA', {
-    maximumFractionDigits: 0
-  })}`;
-}
+// ==========================================
+// 4. REALTIME TWO-WAY SYNC & FORM HANDLERS
+// ==========================================
+function subscribeRealtime() {
+  if (!window.sb || realtimeChannel) return;
 
-async function loadFinanceFromDatabase() {
-  try {
-    const response = await fetch('/api/admin/summary');
-    if (!response.ok) return;
-
-    const summary = await response.json();
-
-    document.querySelector('#financeRevenue').textContent = formatMoney(summary.revenue);
-    document.querySelector('#financeTransactions').textContent = summary.transactions;
-    document.querySelector('#financeAverage').textContent = formatMoney(summary.average);
-
-    const recent = document.querySelector('#recentPayments');
-
-    recent.innerHTML = summary.recent.length
-      ? summary.recent.map(payment => `
-          <div>
-            <span class="recent-icon">↙</span>
-            <b>Успішна оплата · ${payment.id.slice(0, 8)}</b>
-            <small>${new Date(payment.date).toLocaleString('uk-UA')}</small>
-            <strong>+ ${formatMoney(payment.amount)}</strong>
-          </div>
-        `).join('')
-      : '<p>Поки немає успішних оплат. Тестові замовлення тут не рахуються як виторг.</p>';
-  } catch {
-    document.querySelector('#recentPayments').innerHTML =
-      '<p>Не вдалося завантажити оплати. Переконайся, що сервер запущений.</p>';
-  }
+  realtimeChannel = window.sb
+    .channel('admin-live-sync')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, () => {
+      loadTransactionsFromDatabase();
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, () => {
+      loadProductsFromDatabase();
+    })
+    .subscribe();
 }
 
 document.querySelectorAll('.side-link').forEach(button => {
@@ -228,82 +401,82 @@ document.querySelectorAll('[data-open-tab]').forEach(button => {
   button.addEventListener('click', () => openTab(button.dataset.openTab));
 });
 
-document.querySelector('#transactionSearch').addEventListener('input', renderTransactions);
-document.querySelector('#transactionFilter').addEventListener('change', renderTransactions);
-document.querySelector('#catalogSearch').addEventListener('input', renderCatalog);
-document.querySelector('#catalogFilter').addEventListener('change', renderCatalog);
+document.querySelector('#transactionSearch')?.addEventListener('input', renderTransactions);
+document.querySelector('#transactionFilter')?.addEventListener('change', renderTransactions);
+document.querySelector('#catalogSearch')?.addEventListener('input', renderCatalog);
+document.querySelector('#catalogFilter')?.addEventListener('change', renderCatalog);
 
-const productModal = document.querySelector('#adminModal');
-
-document.querySelector('#openProductModal').addEventListener('click', () => {
-  productModal.classList.add('open');
+const adminModal = document.querySelector('#adminModal');
+document.querySelector('#openProductModal')?.addEventListener('click', () => adminModal.classList.add('open'));
+document.querySelector('#closeProductModal')?.addEventListener('click', () => adminModal.classList.remove('open'));
+adminModal?.addEventListener('click', e => {
+  if (e.target === adminModal) adminModal.classList.remove('open');
 });
 
-document.querySelector('#closeProductModal').addEventListener('click', () => {
-  productModal.classList.remove('open');
-});
-
-productModal.addEventListener('click', event => {
-  if (event.target === productModal) productModal.classList.remove('open');
-});
-
-document.querySelector('#adminProductForm').addEventListener('submit', event => {
-  event.preventDefault();
-
-  const form = event.currentTarget;
-  const formData = new FormData(form);
-
-  const product = {
-    name: formData.get('name'),
-    brand: 'Наша крамниця',
-    price: Number(formData.get('price')),
-    detail: `Залишок · ${formData.get('stock')} шт.`,
-    category: formData.get('category'),
-    emoji: '🍴',
-    color: '#e4e5d7',
-    badge: 'Нова позиція',
-    stock: Number(formData.get('stock'))
-  };
-
-  fetch('/api/products', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(product)
-  })
-    .then(async response => {
-      const result = await response.json();
-      if (!response.ok) {
-        throw new Error(result.error || 'Не вдалося зберегти товар');
-      }
-
-      products.unshift(result);
-      localStorage.setItem('krykhtaProducts', JSON.stringify(products));
-      renderCatalog();
-      renderRestock();
-      productModal.classList.remove('open');
-      form.reset();
-      showAdminToast('Товар збережено у базі даних');
-    })
-    .catch(error => showAdminToast(error.message || 'Сервер недоступний'));
-});
-
-renderTransactions();
-renderCatalog();
-renderRestock();
-loadAdminProducts();
-loadTransactionsFromDatabase();
-loadFinanceFromDatabase();
-
-async function loadAdminProducts() {
-  try {
-    const response = await fetch('/api/products');
-    if (!response.ok) return;
-
-    products = await response.json();
-    localStorage.setItem('krykhtaProducts', JSON.stringify(products));
-    renderCatalog();
-    renderRestock();
-  } catch {
-    // Якщо сервер недоступний, залишаємо демо-каталог.
+document.querySelector('#adminProductForm')?.addEventListener('submit', async e => {
+  e.preventDefault();
+  if (!window.sb) return;
+  if (!isStaff) {
+    showAdminToast('Увійди під admin-акаунтом, щоб додавати товари');
+    return;
   }
+
+  const form = e.currentTarget;
+  const submitBtn = form.querySelector('button[type="submit"]');
+  const fd = new FormData(form);
+  const name = String(fd.get('name')).trim();
+  const price = Number(fd.get('price'));
+  const stock = Number(fd.get('stock'));
+  const category = String(fd.get('category'));
+  const style = categoryStyle[category] || { emoji: '🍴', color: '#e4e5d7' };
+
+  submitBtn.disabled = true;
+  const { error } = await window.sb.from('products').insert({
+    name,
+    brand: 'Наша крамниця',
+    price_minor: Math.round(price * 100),
+    detail: `У наявності · ${stock} шт.`,
+    category,
+    emoji: style.emoji,
+    color: style.color,
+    badge: 'Новинка',
+    stock,
+    active: true
+  });
+  submitBtn.disabled = false;
+
+  if (error) {
+    showAdminToast(`Не вдалося зберегти: ${error.message}`);
+    return;
+  }
+
+  adminModal.classList.remove('open');
+  form.reset();
+  showAdminToast(`Товар «${name}» збережено в Supabase`);
+  await loadProductsFromDatabase();
+});
+
+// ==========================================
+// 5. BOOTSTRAP
+// ==========================================
+async function initAdmin() {
+  if (!window.sb) {
+    showAdminToast('Supabase не підключено');
+    return;
+  }
+
+  const { data: { session } } = await window.sb.auth.getSession();
+  currentUser = session?.user ?? null;
+
+  await checkStaffRole();
+  await Promise.all([loadProductsFromDatabase(), loadTransactionsFromDatabase()]);
+  subscribeRealtime();
+
+  window.sb.auth.onAuthStateChange(async (_event, nextSession) => {
+    currentUser = nextSession?.user ?? null;
+    await checkStaffRole();
+    await Promise.all([loadProductsFromDatabase(), loadTransactionsFromDatabase()]);
+  });
 }
+
+initAdmin();

@@ -278,6 +278,33 @@ function renderDashboard() {
       <tr><td colspan="5" style="text-align:center;color:#85867d">Замовлень ще немає</td></tr>
     `;
   }
+
+  // Update the 4 KPI metric cards in "Для команди" with live Supabase data
+  const metricValues = document.querySelectorAll('#teamView .metric-card .metric-value');
+  if (metricValues.length >= 4) {
+    const todayKey = new Date().toISOString().slice(0, 10);
+    const todayOrders = liveOrders.filter(o => (o.created_at || '').slice(0, 10) === todayKey);
+    const todayRevenue = todayOrders.reduce((sum, o) => sum + Number(o.amount_minor || 0) / 100, 0);
+
+    const activeLockers = liveLockers.filter(l => l.is_active);
+    const takenLockers = activeLockers.filter(l => l.occupancy_status === 'taken');
+    const occupancyPct = activeLockers.length
+      ? Math.round((takenLockers.length / activeLockers.length) * 100)
+      : 0;
+
+    const lowCount = products.filter(p => Number(p.stock || 0) <= 5).length;
+
+    metricValues[0].textContent = `₴ ${Math.round(todayRevenue).toLocaleString('uk-UA')}`;
+    metricValues[1].textContent = String(liveOrders.length);
+    metricValues[2].innerHTML = `${occupancyPct}<small>%</small>`;
+    metricValues[3].textContent = String(lowCount);
+
+    const progressBar = document.querySelector('#teamView .mini-progress span');
+    const progressLabel = document.querySelector('#teamView .progress-label b');
+    if (progressBar) progressBar.style.width = `${occupancyPct}%`;
+    if (progressLabel) progressLabel.textContent = `${takenLockers.length} / ${activeLockers.length || 1} комірок`;
+  }
+
 }
 
 function showToast(message) {
@@ -628,4 +655,11 @@ if (window.sb) {
     renderAuthBar();
     loadLiveLockersAndOrders();
   });
+
+  window.sb
+    .channel('storefront-live-sync')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, () => loadProductsFromDatabase())
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'lockers' }, () => loadLiveLockersAndOrders())
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, () => loadLiveLockersAndOrders())
+    .subscribe();
 }
